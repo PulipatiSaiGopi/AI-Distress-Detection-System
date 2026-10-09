@@ -1,0 +1,15 @@
+# Virtual Environment
+venv/
+
+# Raw Audio Datasets & Processed Features
+data/raw/
+data/features/
+data/metadata/
+
+# Trained Models
+model/*.keras
+
+# Python cache & IDE files
+__pycache__/
+.vscode/
+*.pyc
