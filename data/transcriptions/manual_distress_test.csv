@@ -1,0 +1,17 @@
+
+text,expected_label
+"Please help me",1
+"I am in danger",1
+"Call the police immediately",1
+"Someone is following me",1
+"I am scared and alone",1
+"Call an ambulance",1
+"I am happy today",0
+"The weather is nice",0
+"I am watching television",0
+"I want to save money",0
+"I am going to school",0
+"I am feeling good",0
+"Please stop hurting me",1
+"I need help right now",1
+"I like watching movies",0

@@ -1,17 +1,27 @@
-
-# Virtual Environment
+# Virtual environments
 venv/
+.venv/
 .venv-review/
 
-# Raw Audio Datasets & Processed Features
+# Raw audio and large processed datasets
 data/raw/
 data/features/
 data/metadata/
 
-# Trained Models
+# Keep the trained model out of the general ignore rule
 model/*.keras
+!model/best_emotion_model.keras
 
-# Python cache & IDE files
+# Python cache
 __pycache__/
-.vscode/
 *.pyc
+
+# IDE
+.vscode/
+
+# Secrets
+.env
+.env.*
+
+# Temporary files
+*.log

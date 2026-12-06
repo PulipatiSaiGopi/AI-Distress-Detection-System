@@ -1,90 +1,111 @@
-# scripts/build_metadata.py
-import os
+
+from pathlib import Path
 import pandas as pd
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(BASE_DIR, "data", "raw")
-OUTPUT_DIR = os.path.join(BASE_DIR, "data", "metadata")
+BASE_DIR = Path(__file__).resolve().parents[1]
+DATA_DIR = BASE_DIR / "data" / "raw"
+OUTPUT_DIR = BASE_DIR / "data" / "metadata"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-# Standardized emotion mappings
 RAVDESS_EMOTIONS = {
-    '01': 'neutral',
-    '02': 'calm',
-    '03': 'happy',
-    '04': 'sad',
-    '05': 'angry',
-    '06': 'fear',
-    '07': 'disgust',
-    '08': 'surprised'
+    "01": "neutral",
+    "02": "calm",
+    "03": "happy",
+    "04": "sad",
+    "05": "angry",
+    "06": "fear",
+    "07": "disgust",
+    "08": "surprised",
 }
 
 CREMA_EMOTIONS = {
-    'SAD': 'sad',
-    'ANG': 'angry',
-    'DIS': 'disgust',
-    'FEA': 'fear',
-    'HAP': 'happy',
-    'NEU': 'neutral'
+    "SAD": "sad",
+    "ANG": "angry",
+    "DIS": "disgust",
+    "FEA": "fear",
+    "HAP": "happy",
+    "NEU": "neutral",
 }
 
-records = []
 
-# 1. Parse RAVDESS
-ravdess_path = os.path.join(DATA_DIR, "ravdess")
-if os.path.exists(ravdess_path):
-    print("Processing RAVDESS dataset...")
-    for root, _, files in os.walk(ravdess_path):
-        for file in files:
-            if file.lower().endswith(".wav"):
-                parts = file.split("-")
-                if len(parts) == 7:
-                    emotion_code = parts[2]
-                    speaker_id = f"ravdess_{parts[6].split('.')[0]}"
-                    emotion = RAVDESS_EMOTIONS.get(emotion_code)
-                    
-                    if emotion:
-                        records.append({
-                            "filepath": os.path.join(root, file),
-                            "dataset": "ravdess",
-                            "speaker_id": speaker_id,
-                            "emotion": emotion
-                        })
+def find_dataset_directories():
+    ravdess_dirs = []
+    crema_dirs = []
 
-# 2. Parse CREMA-D (Searches data/raw/ for CREMA-D / crema / AudioWAV)
-crema_count = 0
-for root, _, files in os.walk(DATA_DIR):
-    # Check if we are inside CREMA-D path
-    if "crema" in root.lower():
-        for file in files:
-            if file.lower().endswith(".wav"):
-                parts = file.split("_")
-                if len(parts) >= 3:
-                    speaker_id = f"crema_{parts[0]}"
-                    emotion_code = parts[2].upper()
-                    emotion = CREMA_EMOTIONS.get(emotion_code)
-                    
-                    if emotion:
-                        records.append({
-                            "filepath": os.path.join(root, file),
-                            "dataset": "crema",
-                            "speaker_id": speaker_id,
-                            "emotion": emotion
-                        })
-                        crema_count += 1
+    if not DATA_DIR.exists():
+        raise FileNotFoundError(f"Dataset directory not found: {DATA_DIR}")
 
-print(f"Cataloged {crema_count} CREMA-D audio files.")
+    for path in DATA_DIR.rglob("*"):
+        if not path.is_dir():
+            continue
+        name = path.name.lower()
 
-df = pd.DataFrame(records)
+        if "ravdess" in name:
+            ravdess_dirs.append(path)
+        if "crema" in name:
+            crema_dirs.append(path)
 
-if len(df) == 0:
-    print("\n⚠️ WARNING: No audio files were found under data/raw/!")
-else:
-    output_file = os.path.join(OUTPUT_DIR, "all_metadata.csv")
-    df.to_csv(output_file, index=False)
-    print(f"\n✅ Successfully generated {output_file}")
-    print(f"Total audio files cataloged: {len(df)}")
-    print(f"Total unique speakers: {df['speaker_id'].nunique()}")
-    print("\nEmotion breakdown across both datasets:")
-    print(df['emotion'].value_counts())
+    return ravdess_dirs, crema_dirs
+
+
+def main():
+    records = []
+    ravdess_dirs, crema_dirs = find_dataset_directories()
+
+    # RAVDESS: filenames contain seven hyphen-separated fields.
+    for folder in ravdess_dirs:
+        for audio_path in folder.rglob("*.wav"):
+            parts = audio_path.name.split("-")
+            if len(parts) != 7:
+                continue
+
+            emotion = RAVDESS_EMOTIONS.get(parts[2])
+            if emotion is None:
+                continue
+
+            records.append({
+                "filepath": str(audio_path.resolve()),
+                "dataset": "ravdess",
+                "speaker_id": f"ravdess_{parts[6].split('.')[0]}",
+                "emotion": emotion,
+            })
+
+    # CREMA-D: filenames look like 1001_DFA_ANG_XX.wav.
+    for folder in crema_dirs:
+        for audio_path in folder.rglob("*.wav"):
+            parts = audio_path.name.split("_")
+            if len(parts) < 4:
+                continue
+
+            emotion = CREMA_EMOTIONS.get(parts[2].upper())
+            if emotion is None:
+                continue
+
+            records.append({
+                "filepath": str(audio_path.resolve()),
+                "dataset": "crema",
+                "speaker_id": f"crema_{parts[0]}",
+                "emotion": emotion,
+            })
+
+    df = pd.DataFrame(records).drop_duplicates(subset=["filepath"])
+
+    if df.empty:
+        raise RuntimeError(
+            f"No valid WAV files found. Check dataset folders inside {DATA_DIR}"
+        )
+
+    output_path = OUTPUT_DIR / "all_metadata.csv"
+    df.to_csv(output_path, index=False)
+
+    print(f"\nMetadata saved: {output_path}")
+    print(f"Total audio files: {len(df)}")
+    print(f"Unique speakers: {df['speaker_id'].nunique()}")
+    print("\nSamples by dataset:")
+    print(df["dataset"].value_counts())
+    print("\nSamples by emotion:")
+    print(df["emotion"].value_counts())
+
+
+if __name__ == "__main__":
+    main()
